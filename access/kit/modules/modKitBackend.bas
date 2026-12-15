@@ -24,6 +24,11 @@ Option Explicit
 
 Private Const DB_PREFIX As String = ";DATABASE="
 
+' Tests only (KitSetBackendTestPicks): the answers KitEnsureBackend takes
+' in place of Windows' Open window, and what it would have shown.
+Private m_testPicks As Collection
+Private m_testLog As String
+
 ' The data file a linked table points at ("" when it isn't linked to an
 ' Access data file, or there is no such table).
 Public Function KitBackendPath(ByVal probeTable As String) As String
@@ -175,23 +180,66 @@ Public Function KitEnsureBackend(ByVal probeTable As String, ByVal backendFile A
     If FileExists(candidate) Then
         If Len(TryRelink(candidate, oldPath, probeTable)) = 0 Then KitEnsureBackend = True: Exit Function
     End If
-    KitMsgBox "The " & APP_NAME & " data file can't be found where it was:" & vbCrLf & oldPath & vbCrLf & vbCrLf & _
+    Tell "The " & APP_NAME & " data file can't be found where it was:" & vbCrLf & oldPath & vbCrLf & vbCrLf & _
         "Find " & backendFile & " in the next window to reconnect.", vbInformation
     Do
-        candidate = KitPickFile("Find " & backendFile, "Access database|*.accdb", "backend")
+        candidate = AskForFile("Find " & backendFile)
         If Len(candidate) = 0 Then
-            KitMsgBox APP_NAME & " can't open without its data file. Ask your administrator where " & backendFile & _
+            Tell APP_NAME & " can't open without its data file. Ask your administrator where " & backendFile & _
                 " is kept.", vbExclamation
             Exit Function
         End If
         problem = TryRelink(candidate, oldPath, probeTable)
         If Len(problem) = 0 Then KitEnsureBackend = True: Exit Function
-        KitMsgBox problem & vbCrLf & vbCrLf & "Pick " & backendFile & " in the next window, or Cancel to close " & _
+        Tell problem & vbCrLf & vbCrLf & "Pick " & backendFile & " in the next window, or Cancel to close " & _
             APP_NAME & ".", vbExclamation
     Loop
 Fail:
     DoCmd.Hourglass False
     HandleError "modKitBackend.KitEnsureBackend", candidate, "The data file couldn't be reconnected."
+End Function
+
+' Tests only: KitEnsureBackend takes these paths, in turn, as the files
+' picked in its Open window ("" or no path left is Cancel), and records its
+' messages and windows (KitBackendTestLog) instead of showing them, so a
+' test can move a data file and check the user is asked to find it. Pass
+' Empty to show the real windows again.
+Public Sub KitSetBackendTestPicks(ByVal picks As Variant)
+    Dim i As Long
+    m_testLog = ""
+    If IsEmpty(picks) Then Set m_testPicks = Nothing: Exit Sub
+    Set m_testPicks = New Collection
+    For i = LBound(picks) To UBound(picks)
+        m_testPicks.Add CStr(picks(i))
+    Next
+End Sub
+
+' Tests only: what KitEnsureBackend showed since KitSetBackendTestPicks, a
+' line each: "MSG: " and the message on one line, or "PICK: " and the
+' Open window's title.
+Public Function KitBackendTestLog() As String
+    KitBackendTestLog = m_testLog
+End Function
+
+' A message to the user, or a line in the test log.
+Private Sub Tell(ByVal msg As String, ByVal style As VbMsgBoxStyle)
+    If m_testPicks Is Nothing Then
+        KitMsgBox msg, style
+    Else
+        m_testLog = m_testLog & "MSG: " & Replace(msg, vbCrLf, " ") & vbLf
+    End If
+End Sub
+
+' Windows' Open window for the data file, or the test's next answer.
+Private Function AskForFile(ByVal title As String) As String
+    If m_testPicks Is Nothing Then
+        AskForFile = KitPickFile(title, "Access database|*.accdb", "backend")
+        Exit Function
+    End If
+    m_testLog = m_testLog & "PICK: " & title & vbLf
+    If m_testPicks.Count = 0 Then Exit Function
+    AskForFile = m_testPicks(1)
+    m_testPicks.Remove 1
 End Function
 
 ' Relink oldPath's tables to candidate. Returns "" when probeTable then

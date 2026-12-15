@@ -3,3 +3,7 @@ https://github.com/stephen3303/access-modern-ui at commit 669759ec5fbbdc873dc22c
 (2026-11-05). To update: copy kit/modules, kit/forms,
 kit/adapters and kit/help from a newer commit, and the tools listed in
 ../tools from tools/, then change this line.
+
+Except modules/modKitBackend.bas, from kit branch claude/project-thread-5yrp0a
+(the moved data file test seam, KitSetBackendTestPicks), until that kit PR
+merges. The tools\Test-MovedBackend.ps1 test comes from the same branch.
