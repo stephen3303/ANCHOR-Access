@@ -62,7 +62,8 @@ try {
 }
 catch { $failed = $true; $result = "FAIL: $($_.Exception.Message)"; if (-not $watch.Killed) { Write-Host $_ } }
 finally {
-    $dialogs = Stop-AccessWatch $watch $acc
+    try { $dialogs = Stop-AccessWatch $watch $acc }
+    catch { $failed = $true; $result = "$result (Access didn't close cleanly: $($_.Exception.Message))" }
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }
 Write-Host $result

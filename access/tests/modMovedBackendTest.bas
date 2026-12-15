@@ -20,7 +20,8 @@ End Function
 
 Public Function TestMovedBackend(ByVal dataFile As String, ByVal workDir As String) As String
     Dim names As Variant, i As Long, n As Long, lg As String, f As Integer
-    Dim moved As String, junk As String, fileName As String
+    Dim moved As String, junk As String, fileName As String, silent As Boolean, moveErr As Long
+    silent = g_Silent: g_Silent = True       ' an unexpected error fails the run instead of showing a message
     On Error GoTo Failed
     fileName = Mid$(dataFile, InStrRev(dataFile, "\") + 1)
     MkDir workDir & "\moved"
@@ -31,14 +32,15 @@ Public Function TestMovedBackend(ByVal dataFile As String, ByVal workDir As Stri
     If n = 0 Then Err.Raise 5, , "The data file has no tables."
     If KitLinkTables(dataFile, names) <> n Then Err.Raise 5, , "Not every table linked to the data file."
     Expect StartUp(), "Start-up refused the data file where it is"
-    Name dataFile As moved
+    moveErr = MoveFile(dataFile, moved)
+    Expect moveErr = 0, "The data file couldn't be moved (error " & moveErr & ")"
     Expect Not KitBackendReachable(PROBE), "The data file still reached after it moved"
 
     ' Cancel at the Open window.
     KitSetBackendTestPicks Array("")
     Expect Not StartUp(), "Cancel at the moved data file's window opened the app"
     lg = KitBackendTestLog()
-    Expect InStr(lg, "data file can't be found where it was") > 0 And InStr(lg, dataFile) > 0, _
+    Expect InStr(lg, "data file can't be found where it was") > 0 And InStr(1, lg, dataFile, vbTextCompare) > 0, _
         "Not told where the data file was: " & lg
     Expect InStr(lg, "PICK: Find " & BE_FILE) > 0, "Not asked to find " & BE_FILE & ": " & lg
     Expect InStr(lg, "can't open without its data file") > 0, "Not told the app can't open without it: " & lg
@@ -65,8 +67,24 @@ Failed:
 Cleanup:
     On Error Resume Next
     KitSetBackendTestPicks Empty
+    g_Silent = silent
     For i = 0 To n - 1
         CurrentDb.TableDefs.Delete CStr(names(i))
+    Next
+End Function
+
+' Renames a file, trying again for a moment while Access lets go of a file
+' it has just linked or read. Returns 0, or the last error number.
+Private Function MoveFile(ByVal fromPath As String, ByVal toPath As String) As Long
+    Dim tries As Long, t As Single
+    For tries = 1 To 10
+        On Error Resume Next
+        Err.Clear
+        Name fromPath As toPath
+        MoveFile = Err.Number
+        On Error GoTo 0
+        If MoveFile = 0 Then Exit Function
+        t = Timer: Do While Timer - t < 0.2 And Timer >= t: DoEvents: Loop
     Next
 End Function
 
